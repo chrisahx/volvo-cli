@@ -3,4 +3,7 @@
     <Project Path="src/Volvo.Cli/Volvo.Cli.csproj" />
     <Project Path="src/Volvo.Core/Volvo.Core.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Volvo.Tests/Volvo.Tests.csproj" />
+  </Folder>
 </Solution>

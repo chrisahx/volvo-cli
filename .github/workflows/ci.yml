@@ -1,0 +1,50 @@
+name: Offline CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: dotnet tool restore
+      - run: dotnet test VolvoCLI.slnx -c Release
+      - shell: pwsh
+        run: |
+          $files = Get-ChildItem src,tests -Filter *.cs -Recurse | Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' }
+          dotnet csharpier check @($files.FullName)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - run: python scripts/verify-core-package.py
+
+  standalone-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet publish src/Volvo.Cli -c Release -r linux-x64 -p:PublishProfile=Standalone -o artifacts/linux-x64
+      - run: python3 scripts/smoke-standalone.py artifacts/linux-x64/volvo
+      - name: SQLite initialization with no .NET runtime installed
+        run: |
+          docker run --rm -v "$PWD/artifacts/linux-x64:/app:ro" -v "$PWD/scripts:/checks:ro" debian:bookworm-slim sh -ec '
+            apt-get update >/dev/null
+            apt-get install -y --no-install-recommends ca-certificates libicu72 libssl3 libstdc++6 python3 >/dev/null
+            ! command -v dotnet
+            python3 /checks/smoke-standalone.py /app/volvo
+          '
