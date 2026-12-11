@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Volvo.Cli/Volvo.Cli.csproj" />
+    <Project Path="src/Volvo.Core/Volvo.Core.csproj" />
+  </Folder>
+</Solution>
