@@ -10,7 +10,8 @@ internal sealed class LoginFlow(
     ILoginInteraction interaction,
     ILoginCallbackHost callbackHost,
     bool allowInteraction,
-    TimeSpan timeout
+    TimeSpan timeout,
+    TimeProvider clock
 )
 {
     internal async Task<AuthStatus> LoginAsync(bool manual, bool noBrowser, CancellationToken ct)
@@ -27,8 +28,11 @@ internal sealed class LoginFlow(
                 "--manual and --no-browser cannot be combined.",
                 2
             );
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(timeout);
+        using var timeoutSource = new CancellationTokenSource(timeout, clock);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(
+            ct,
+            timeoutSource.Token
+        );
         try
         {
             return await AuthorizeAsync(manual, noBrowser, deadline.Token);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Time.Testing;
 using Volvo.Cli;
 using Volvo.Cli.Auth;
 using Volvo.Core;
@@ -168,23 +169,51 @@ public sealed class LoginFlowTests
         Assert.Equal("signed_out", (await h.Store.Auth().StatusAsync(default)).State);
     }
 
-    [Fact]
-    public async Task Timeout_and_caller_cancellation_close_listener_without_exchange()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Timeout_and_caller_cancellation_close_listener_without_exchange(bool timeout)
     {
         using var h = new Harness();
+        var clock = new FakeTimeProvider(h.Store.Clock.GetUtcNow());
+        h.Clock = clock;
         h.Host.Block = true;
-        h.Timeout = TimeSpan.FromMilliseconds(100);
-        var timedOut = await h.RunAsync("auth", "login");
-        Assert.Equal(1, timedOut.Exit);
-        Assert.Contains("timed out", timedOut.Error);
-        Assert.True(h.Host.Disposed);
+        using var cts = new CancellationTokenSource();
+        var pending = h.RunWithCancellationAsync(["auth", "login"], cts.Token);
+        try
+        {
+            // Cancel only after the listener is waiting, not during cold SQLite startup.
+            await h.Host.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (timeout)
+                clock.Advance(h.Timeout);
+            else
+                cts.Cancel();
+            var result = await pending.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(1, result.Exit);
+            Assert.Contains(timeout ? "timed out" : "cancelled", result.Error);
+            Assert.True(h.Host.Disposed);
+            Assert.Equal(0, h.Exchanges);
+            Assert.Equal("signed_out", (await h.Store.Auth().StatusAsync(default)).State);
+        }
+        finally
+        {
+            cts.Cancel();
+            await pending;
+        }
+    }
+
+    [Fact]
+    public async Task Cancellation_before_start_does_not_create_listener_or_exchange_tokens()
+    {
+        using var h = new Harness();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var result = await h.RunWithCancellationAsync(["auth", "login"], cts.Token);
+        Assert.Equal(1, result.Exit);
+        Assert.Contains("cancelled", result.Error);
+        Assert.False(h.Host.Started);
+        Assert.False(h.Host.Disposed);
         Assert.Equal(0, h.Exchanges);
-        h.Timeout = TimeSpan.FromMinutes(5);
-        using var cts = new CancellationTokenSource(100);
-        var cancelled = await h.RunWithCancellationAsync(["auth", "login"], cts.Token);
-        Assert.Equal(1, cancelled.Exit);
-        Assert.Contains("cancelled", cancelled.Error);
-        Assert.True(h.Host.Disposed);
     }
 
     [Fact]
@@ -298,6 +327,7 @@ public sealed class LoginFlowTests
         internal string? GrantedScopes { get; set; } = "openid conve:vehicle_relation";
         internal Func<Task>? BeforeExchangeReply { get; set; }
         internal TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
+        internal TimeProvider? Clock { get; set; }
 
         internal Harness()
         {
@@ -384,7 +414,7 @@ public sealed class LoginFlowTests
             using var stderr = new StringWriter();
             var runtime = new AuthRuntime(_http, Interaction, Host)
             {
-                Clock = Store.Clock,
+                Clock = Clock ?? Store.Clock,
                 LoginTimeout = Timeout,
             };
             var exit = await CliApplication.RunAsync(
@@ -488,6 +518,8 @@ public sealed class LoginFlowTests
         internal bool Disposed { get; set; }
         internal bool Block { get; set; }
         internal bool StartFails { get; set; }
+        internal TaskCompletionSource Waiting { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<ICallbackReceiver> StartAsync(
             OAuthTransaction transaction,
@@ -513,7 +545,10 @@ public sealed class LoginFlowTests
             public async Task<Uri> WaitAsync(CancellationToken ct)
             {
                 if (host.Block)
+                {
+                    host.Waiting.TrySetResult();
                     await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
                 return interaction.Callback(transaction.AuthorizationUri);
             }
 

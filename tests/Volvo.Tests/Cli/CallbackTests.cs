@@ -266,9 +266,16 @@ public sealed class CallbackTests
             )
         );
         var now = DateTimeOffset.UtcNow;
-        return request.CreateSelfSigned(
+        using var generated = request.CreateSelfSigned(
             now.AddHours(-2),
             expired ? now.AddHours(-1) : now.AddDays(1)
+        );
+        // Schannel needs a persisted key; CreateSelfSigned produces an ephemeral key.
+        // A PFX round trip gives Windows a usable key container, deleted on disposal.
+        return X509CertificateLoader.LoadPkcs12(
+            generated.Export(X509ContentType.Pkcs12),
+            null,
+            X509KeyStorageFlags.DefaultKeySet
         );
     }
 

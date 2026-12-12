@@ -105,7 +105,9 @@ def package_cli(args):
 def smoke(executable, version):
     executable = executable.resolve()
     with tempfile.TemporaryDirectory() as directory:
-        home = Path(directory)
+        # macOS temporary roots can contain symlinked ancestors (/var -> /private/var).
+        # Supply canonical paths without relaxing the CLI's private-storage checks.
+        home = Path(directory).resolve()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("VOLVO_", "DOTNET_"))}
         env.update(HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home / "local"),
                    APPDATA=str(home / "roaming"), XDG_DATA_HOME=str(home / "data"),

@@ -33,6 +33,9 @@ internal static class CliApplication
             {
                 Ansi = json ? AnsiSupport.No : AnsiSupport.Detect,
                 Interactive = json ? InteractionSupport.No : InteractionSupport.Detect,
+                // CI enrichers can override AnsiSupport.No (for example on GitHub Actions).
+                // Machine-readable help must never inherit terminal styling.
+                Enrichment = new ProfileEnrichment { UseDefaultEnrichers = !json },
                 Out = new AnsiConsoleOutput(json ? buffer : stdout),
             }
         );
@@ -59,7 +62,8 @@ internal static class CliApplication
                 interaction,
                 runtime?.CallbackHost ?? new HttpsCallbackHost(environment, interaction),
                 !json,
-                runtime?.LoginTimeout ?? TimeSpan.FromMinutes(5)
+                runtime?.LoginTimeout ?? TimeSpan.FromMinutes(5),
+                runtime?.Clock ?? TimeProvider.System
             );
             var services = new ServiceCollection()
                 .AddSingleton(auth)

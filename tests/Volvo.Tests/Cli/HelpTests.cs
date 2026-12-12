@@ -7,6 +7,10 @@ using Volvo.Core;
 
 namespace Volvo.Tests.Cli;
 
+[CollectionDefinition("Help environment", DisableParallelization = true)]
+public sealed class HelpEnvironmentCollection;
+
+[Collection("Help environment")]
 public sealed class HelpTests
 {
     // Independent inventory: compare with Spectre's rendered registrations below,
@@ -83,6 +87,29 @@ public sealed class HelpTests
         Assert.Equal(command == "vehicle select", help.Contains("ARGUMENTS: <VIN>"));
         Assert.Equal(command == "auth login", Options(help).Contains("--manual"));
         Assert.Equal(command == "auth login", Options(help).Contains("--no-browser"));
+    }
+
+    [Theory]
+    [InlineData("GITHUB_ACTIONS", "true")]
+    [InlineData("FORCE_COLOR", "3")]
+    public async Task Json_help_stays_plain_when_environment_enables_terminal_styling(
+        string variable,
+        string value
+    )
+    {
+        var previous = Environment.GetEnvironmentVariable(variable);
+        Environment.SetEnvironmentVariable(variable, value);
+        try
+        {
+            await Every_help_surface_has_meaningful_prose_options_examples_and_no_side_effects(
+                "location",
+                "not live tracking"
+            );
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variable, previous);
+        }
     }
 
     [Fact]
@@ -258,7 +285,18 @@ public sealed class HelpTests
         var delimiter = Array.IndexOf(args, "--");
         var json = args.Take(delimiter < 0 ? args.Length : delimiter).Contains("--json");
         if (json)
+        {
             Assert.DoesNotContain('\u001b', stdout.ToString());
+            // JSON escapes control characters, so inspect the decoded help as well.
+            if (result == 0)
+            {
+                using var document = JsonDocument.Parse(stdout.ToString());
+                Assert.DoesNotContain(
+                    '\u001b',
+                    document.RootElement.GetProperty("data").GetProperty("text").GetString()!
+                );
+            }
+        }
         if (json || result == 0)
             Assert.Equal("", stderr.ToString());
         // Human help honors terminal ANSI detection; compare semantic text only.

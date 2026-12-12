@@ -70,9 +70,11 @@ internal static class CallbackCertificate
             ValidateFilePath(path);
             var password = environment("VOLVO_CALLBACK_CERTIFICATE_PASSWORD")
                 ?? await interaction.ReadSecretAsync("Callback PFX password (empty if none)", ct);
-            var flags = OperatingSystem.IsMacOS()
-                ? X509KeyStorageFlags.DefaultKeySet
-                : X509KeyStorageFlags.EphemeralKeySet;
+            // Schannel cannot serve TLS with ephemeral PFX keys. macOS also needs
+            // the platform default key storage; Linux supports ephemeral keys.
+            var flags = OperatingSystem.IsLinux()
+                ? X509KeyStorageFlags.EphemeralKeySet
+                : X509KeyStorageFlags.DefaultKeySet;
             return X509CertificateLoader.LoadPkcs12FromFile(path, password, flags);
         }
         catch (Exception ex)

@@ -9,6 +9,7 @@ import tempfile
 
 executable = str(Path(sys.argv[1]).resolve())
 with tempfile.TemporaryDirectory(prefix="volvo-smoke-") as directory:
+    directory = Path(directory).resolve()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("VOLVO_", "DOTNET_"))}
     env.update(VOLVO_DATA_DIR=str(Path(directory) / "data"),
                XDG_CONFIG_HOME=str(Path(directory) / "config"),
