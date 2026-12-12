@@ -9,8 +9,10 @@ public sealed class CommandTests
     [Theory]
     [InlineData("auth status --json", 0, "data")]
     [InlineData("auth logout --json", 0, "data")]
-    [InlineData("auth login --json", 1, "error")]
-    [InlineData("auth login --manual --json", 1, "error")]
+    [InlineData("auth login --json", 3, "error")]
+    [InlineData("auth login --manual --json", 3, "error")]
+    [InlineData("auth refresh --json", 3, "error")]
+    [InlineData("vehicles --json", 3, "error")]
     [InlineData("unknown --json", 2, "error")]
     [InlineData("auth status --unexpected --json", 2, "error")]
     [InlineData("--help --json", 0, "data")]
@@ -71,7 +73,7 @@ public sealed class CommandTests
     }
 
     [Fact]
-    public async Task Contract_gate_does_not_persist_environment_credentials()
+    public async Task Noninteractive_login_does_not_persist_environment_credentials()
     {
         using var f = new TestStore();
         f.Environment["VOLVO_CLIENT_SECRET"] = "SECRET";
@@ -85,8 +87,8 @@ public sealed class CommandTests
             default,
             f.Native
         );
-        Assert.Equal(1, exit);
-        Assert.Contains("contract_verification_required", stdout.ToString());
+        Assert.Equal(3, exit);
+        Assert.Contains("authorization_required", stdout.ToString());
         Assert.DoesNotContain("SECRET", stdout.ToString());
         Assert.False(File.Exists(f.Store.DatabasePath));
     }

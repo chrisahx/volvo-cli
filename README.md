@@ -1,9 +1,11 @@
 # Volvo CLI and Core SDK
 
-.NET 10 read-only Volvo client **under construction**. See [PLAN.md](PLAN.md) and
-[contract status](docs/volvo/contract-status.md). This is an offline foundation,
-not a working vehicle integration. Login deliberately returns
-`contract_verification_required`; telemetry commands are not implemented yet.
+.NET 10 read-only Volvo CLI and reusable Core SDK. Authentication, encrypted
+refresh persistence, scope-limited vehicle reads, reports and distribution tooling
+are implemented. **Live Volvo compatibility and release approval remain pending.**
+See [PLAN.md](PLAN.md), [contract status](docs/volvo/contract-status.md),
+[commands/scopes](docs/commands.md), [server SDK](docs/sdk.md), and
+[authentication setup](docs/authentication.md) for desktop and headless Debian.
 
 ## Build and test
 
@@ -26,13 +28,82 @@ without ANSI, prompts or progress output. Help/version text is wrapped under
 1 operational failure. Human error messages go to stderr; JSON errors go to stdout.
 Missing authorization never launches a browser in JSON mode.
 
+## Discover commands
+
+`volvo` (no arguments) and `volvo --help` show the command tree. Every command
+and branch has examples and applicable options: try `volvo auth login --help`,
+`volvo vehicle --help`, `volvo location --help` or `volvo status --help`.
+Start with `volvo auth login`, then `volvo vehicles`. `vehicle` reads details;
+`vehicle select VIN` saves an authorized local selection without changing the car.
+`commands` reads Volvo's command-discovery endpoint; it is not CLI help.
+
+## Vehicle reads
+
+Explicit `--vin` overrides saved selection; otherwise reads use the saved selection,
+then the sole authorized vehicle. Interactive multiple-vehicle choice is temporary;
+JSON/redirected reads need an unambiguous VIN/selection. Only `status` accepts
+`--sections`; its default is `energy,doors,odometer` and location remains opt-in.
+
+```sh
+volvo vehicles --json
+volvo vehicle select YOUR_17_CHARACTER_VIN
+volvo capabilities --json
+volvo battery --json
+volvo charging --json
+volvo odometer --json
+volvo status --sections energy,doors,odometer --json
+volvo location --json  # explicitly requested private last-known location
+```
+
+Every CLI login requests all owner-approved scopes, including location and read-only
+command discovery. `VOLVO_SCOPES` is obsolete and ignored. Existing sessions need
+one new `volvo auth login`; environment changes or refresh cannot add consent.
+Volvo determines the actual grant; broader consent does not guarantee vehicle
+feature support. Location remains opt-in for aggregated reports. See the exact
+[scope/command table and JSON contract](docs/commands.md). Read-only command
+listing/accessibility is supported; remote actions and VOC subscription are not.
+Reports preserve source timestamps, units, missing/null/unsupported fields and
+identify failed sections with nonzero exit. Fetch time is not measurement freshness.
+
+## Agent skill
+
+Give an agent the installed `volvo` executable and the complete
+[`skills/volvo-cli/`](skills/volvo-cli/SKILL.md) directory, including its
+`references/` subdirectory. Copy `volvo-cli/` into the agent's supported skills
+location (for example, `.agents/skills/volvo-cli/` for agents using that convention).
+The skill is portable; it does not depend on this repository being present.
+
+Configure authentication separately as the owner before handing off the tool.
+The skill covers read-only vehicle workflows, JSON/partial-result handling,
+last-known data and explicitly requested location. It does not authorize credential
+changes or vehicle actions. Validate availability with `volvo --version` and
+`volvo --help`; installation and the skill do not establish live API compatibility.
+
+## Authenticate and test
+
+On a desktop with a .NET 10 SDK, trust a localhost certificate first:
+
+```sh
+dotnet dev-certs https --trust
+dotnet run --project src/Volvo.Cli -- auth login
+dotnet run --project src/Volvo.Cli -- auth status --json
+dotnet run --project src/Volvo.Cli -- auth refresh --json
+```
+
+Login asks for credentials without echo. On headless Debian use
+`auth login --manual`; it needs no local certificate. A real SSH-tunneled HTTPS
+callback uses `auth login --no-browser`. See [the guide](docs/authentication.md)
+for certificate protection/trust, scopes, environment inputs and recovery.
+Do not share credentials or authorization/callback URLs. JSON login never prompts.
+
 ## Current Core boundary
 
 `Volvo.Core` is independently packable with no third-party runtime dependencies.
-It currently exposes `VolvoAuthClient`, a single-use PKCE transaction, sanitized
-OAuth failures, token DTOs and a rejection-aware `IVolvoTokenProvider` interface.
-It does not depend on Spectre, SQLite, EF, native vaults or the CLI. The resource
-`VolvoClient` awaits verified contracts.
+It exposes `VolvoAuthClient`, single-use PKCE transactions, token DTOs,
+rejection-aware `IVolvoTokenProvider`, and the read-only `VolvoClient` with explicit
+vehicle, energy, location and Connected Vehicle methods. It does not depend on
+Spectre, SQLite, EF, native vaults or the CLI. Typed DTOs and the exact source JSON
+are returned with local fetch time. See [SDK/Blazor Server integration](docs/sdk.md).
 
 SDK consumers must inject an HttpClient with **automatic redirects disabled**, a
 finite timeout and normal TLS verification. The host must also bound the complete
@@ -53,7 +124,7 @@ Server. Blazor WebAssembly needs a backend for secrets and refresh tokens.
 
 ## Local security
 
-The offline CLI auth store supports one encrypted account and a selected-VIN row.
+The CLI auth store supports one encrypted account and a selected-VIN row.
 Client ID, client secret, VCC key, token set, scopes and token expiry metadata are
 AES-256-GCM encrypted together, with fresh nonces and Volvo-specific purpose data.
 **SQLite itself is not encrypted.** Selected VIN and key-provider/refresh-pending
@@ -105,5 +176,7 @@ extraction. Native libraries extract to the .NET per-user bundle extraction
 location; set `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to an absolute private, non-shared
 directory when needed. Ordinary OS dependencies (glibc, ICU, OpenSSL and libstdc++)
 are still required. Alpine/musl is not supported. Six-platform packaging,
-installation and release automation remain pending; do not treat these development
-builds as signed/notarized or production-ready distributions.
+installation and independent protected release workflows are configured. See
+[build/install/release instructions](docs/releases.md). Six matching-platform CI
+runs and live owner acceptance remain required; binaries are not signed/notarized.
+No tags or public releases have been created.

@@ -46,7 +46,10 @@ public sealed class OAuthTransaction
         );
     }
 
-    internal (string Code, string Verifier) Consume(Uri callback)
+    /// <summary>Validate a callback without consuming its code. Never log the callback URI.</summary>
+    public void ValidateCallback(Uri callback) => _ = ValidateParameters(callback);
+
+    private Dictionary<string, string> ValidateParameters(Uri callback)
     {
         if (!SameDestination(callback, RedirectUri))
             throw new VolvoApiException(null, "invalid_callback");
@@ -61,17 +64,26 @@ public sealed class OAuthTransaction
             throw new VolvoApiException(null, "invalid_state");
         if (parameters.ContainsKey("error") && parameters.ContainsKey("code"))
             throw new VolvoApiException(null, "invalid_callback");
+        if (
+            !parameters.ContainsKey("error")
+            && (
+                !parameters.TryGetValue("code", out var value)
+                || string.IsNullOrWhiteSpace(value)
+                || value.Length > 8192
+            )
+        )
+            throw new VolvoApiException(null, "invalid_callback");
+        return parameters;
+    }
+
+    internal (string Code, string Verifier) Consume(Uri callback)
+    {
+        var parameters = ValidateParameters(callback);
         if (Interlocked.Exchange(ref _consumed, 1) != 0)
             throw new VolvoApiException(null, "authorization_consumed");
         if (parameters.ContainsKey("error"))
             throw new VolvoApiException(null, "consent_denied");
-        if (
-            !parameters.TryGetValue("code", out var code)
-            || string.IsNullOrWhiteSpace(code)
-            || code.Length > 8192
-        )
-            throw new VolvoApiException(null, "invalid_callback");
-        return (code, _verifier);
+        return (parameters["code"], _verifier);
     }
 
     private static void ValidateRedirect(Uri uri)

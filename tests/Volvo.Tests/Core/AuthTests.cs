@@ -94,6 +94,9 @@ public sealed class AuthTests
         var callback = new Uri(
             "https://localhost:8443/callback?state=" + query["state"] + "&code=code%2Bvalue"
         );
+        // Listener/manual prevalidation must not consume the code before exchange.
+        tx.ValidateCallback(callback);
+        tx.ValidateCallback(callback);
         var result = await auth.ExchangeCodeAsync(
             Endpoints,
             tx,

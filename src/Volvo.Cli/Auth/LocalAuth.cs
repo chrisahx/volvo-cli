@@ -167,14 +167,64 @@ internal sealed class LocalAuth(
         return AccessAsync(rejectedAccessToken, cancellationToken);
     }
 
-    private async ValueTask<string> AccessAsync(string? rejected, CancellationToken ct)
+    internal async Task<(
+        string ApiKey,
+        string[]? Scopes,
+        Guid Identity
+    )> ResourceConfigurationAsync(CancellationToken ct)
+    {
+        _ = await GetAccessTokenAsync(ct);
+        await using var stateLock = await store.LockAsync(ct);
+        await using var db = await store.OpenAsync(ct);
+        var entry = await db.Credentials.SingleOrDefaultAsync(ct)
+            ?? throw new LoginRequiredException("Run volvo auth login first.");
+        var key = _keys.Load(entry.KeyProvider);
+        try
+        {
+            var saved = Decrypt(entry, key);
+            return (saved.ApiKey, saved.Tokens.Scopes, entry.Identity);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    internal async Task<AuthStatus> RefreshNowAsync(CancellationToken ct)
+    {
+        _ = await AccessAsync(null, ct, force: true);
+        return await StatusAsync(ct);
+    }
+
+    internal IVolvoTokenProvider ForAccount(Guid identity) => new AccountTokens(this, identity);
+
+    private sealed class AccountTokens(LocalAuth auth, Guid identity) : IVolvoTokenProvider
+    {
+        public ValueTask<string> GetAccessTokenAsync(
+            CancellationToken cancellationToken = default
+        ) => auth.AccessAsync(null, cancellationToken, identity: identity);
+
+        public ValueTask<string> RenewAccessTokenAsync(
+            string rejectedAccessToken,
+            CancellationToken cancellationToken = default
+        ) => auth.AccessAsync(rejectedAccessToken, cancellationToken, identity: identity);
+    }
+
+    private async ValueTask<string> AccessAsync(
+        string? rejected,
+        CancellationToken ct,
+        bool force = false,
+        Guid? identity = null
+    )
     {
         await using var stateLock = await store.LockAsync(ct);
         await using var db = await store.OpenAsync(ct);
         var entry = await db.Credentials.SingleOrDefaultAsync(ct)
             ?? throw new LoginRequiredException(
-                "No saved login. Run volvo auth login after the Volvo contract has been verified."
+                "No saved login. Run volvo auth login in an interactive terminal (or use --manual on headless Debian)."
             );
+        if (identity is not null && entry.Identity != identity)
+            throw new LoginRequiredException("The saved account changed. Retry the command.");
         var key = _keys.Load(entry.KeyProvider);
         try
         {
@@ -187,7 +237,11 @@ internal sealed class LocalAuth(
             var rejectionStillCurrent =
                 rejected is not null
                 && string.Equals(rejected, current.AccessToken, StringComparison.Ordinal);
-            if (!rejectionStillCurrent && current.AccessExpiresAt > clock.GetUtcNow().AddMinutes(1))
+            if (
+                !force
+                && !rejectionStillCurrent
+                && current.AccessExpiresAt > clock.GetUtcNow().AddMinutes(1)
+            )
                 return current.AccessToken;
             return await RefreshAsync(db, entry, saved, key, ct);
         }

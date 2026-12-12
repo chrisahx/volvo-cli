@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Version>0.1.0</Version>
-    <Description>Reusable Volvo OAuth protocol primitives. Vehicle contracts are not yet verified.</Description>
+    <Description>Read-only Volvo vehicle, energy and location SDK with OAuth/PKCE primitives and host-owned token persistence.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/chrisahx/volvo-cli</RepositoryUrl>

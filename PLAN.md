@@ -9,7 +9,26 @@ Build a small .NET library for Volvo vehicle data and a standalone, agent-friend
 - **First release: read-only.** Agents can consume JSON and trigger their own workflows from vehicle data. Remote vehicle actions, Monta charger control, scheduled collection, and historical telemetry storage are not part of this release.
 - The request's reference to “Monta API” is interpreted as **Volvo API**; Monta is the architectural and distribution reference, not a dependency.
 
-No application implementation, credentials, public releases, or live vehicle calls are included in this planning change.
+This document began as the design plan. Implementation is now delivered as recorded
+below; credentials, public releases and live vehicle calls were not part of the change.
+
+## Delivery status
+
+| Slice | Implementation | Remaining acceptance |
+|---|---|---|
+| Contract / skeleton | Owner-supplied Connected Vehicle v2, Energy v2 and Location v1 exports inspected; two-project boundary retained | Application/redistribution terms and live provider behavior |
+| Authentication / persistence | PKCE browser/manual/tunnel login, encrypted SQLite, native/external/file keys, locked rejection-aware refresh | Real consent/callback/rotation and headless/native-vault validation |
+| Useful telemetry | Vehicles, account-bound persistent selection, capabilities, battery/charging, location, odometer; typed SDK and exact-source JSON | Owner-run read per API family and actual VIN capabilities |
+| Reports | Scope-limited doors/locks, windows, tyres, workshop/engine diagnostics, engine status, fuel, brakes, warnings, statistics; partial status | Real permission and vehicle-specific response validation |
+| Command discovery | GET-only command list and accessibility, within supplied scopes | No remote-action commands, regardless of available discovery scopes |
+| Distribution | Independent Core consumer, six-RID reusable build, archives/notices/checksums, safe Unix installer, protected independent release workflows, SDK/Blazor docs | Six native CI runs; platform notice review; only Linux x64 executed locally |
+| Release readiness | Offline verification and local packaging recorded in implementation-status | Live owner acceptance, versions/publication approval and protected environment setup; no tags/releases published |
+
+See [implementation status](docs/implementation-status.md),
+[verified contract and remaining gates](docs/volvo/contract-status.md),
+[commands/scopes](docs/commands.md), [server SDK](docs/sdk.md) and
+[distribution](docs/releases.md). Implementation completion does **not** close the
+owner-only live, legal or release-approval gates below.
 
 ## Reference findings
 
@@ -103,7 +122,7 @@ Use EF Core SQLite with migrations, not a repository/unit-of-work layer. Start w
 ### Volvo browser authorization, not Monta's grant
 
 - `volvo auth login` accepts credentials via hidden prompts or injected environment values (`VOLVO_CLIENT_ID`, `VOLVO_CLIENT_SECRET`, `VOLVO_API_KEY`). Do not accept secrets as ordinary command-line arguments.
-- Use authorization code flow with PKCE S256 and random state. Keep state, verifier and code in memory. Request only configured, approved read scopes; do not assume `offline_access` is allowed.
+- Use authorization code flow with PKCE S256 and random state. Keep state, verifier and code in memory. Every CLI login mode requests the full fixed owner-approved scope list, including location and GET-only command discovery; `VOLVO_SCOPES` is obsolete and ignored. Never add `offline_access` or unlisted scopes. SDK hosts retain control of their requested scopes. Existing sessions need a new `volvo auth login` for expanded consent; refresh and environment changes cannot expand a grant. Persist actual grants only, treating omitted metadata as unknown; consent does not guarantee vehicle feature support.
 - Default local mode starts a short-lived HTTPS callback listener before launching the system browser. Bind loopback only, validate exact destination/path/host/state, reject duplicate parameters, handle denial/timeout/cancellation, and consume a transaction once.
 - Use the exact registered redirect URI throughout. Require a trusted localhost certificate with protected private key, fail clearly on certificate/port problems, and never silently switch to HTTP or disable Volvo TLS verification. Host the listener only in CLI, using a supported .NET HTTPS server rather than hand-written HTTP/TLS parsing.
 - Disable callback access logging; return only a minimal no-store/no-referrer local page without external resources.
