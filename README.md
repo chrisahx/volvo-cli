@@ -7,6 +7,65 @@ See [PLAN.md](PLAN.md), [contract status](docs/volvo/contract-status.md),
 [commands/scopes](docs/commands.md), [server SDK](docs/sdk.md), and
 [authentication setup](docs/authentication.md) for desktop and headless Debian.
 
+## Install or update (Linux and macOS)
+
+Copy and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/chrisahx/volvo-cli/main/install.sh -o install-volvo.sh && bash install-volvo.sh
+```
+
+Or download and inspect the script before running it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/chrisahx/volvo-cli/main/install.sh -o install-volvo.sh
+less install-volvo.sh
+bash install-volvo.sh
+```
+
+This installs the latest **stable CLI** release at `~/.local/bin/volvo`. Add
+`~/.local/bin` to your PATH if needed. No sudo or .NET SDK/runtime is required.
+Rerun to update, or pin a published release and choose another directory:
+
+```sh
+bash install-volvo.sh --version v0.1.0
+bash install-volvo.sh --install-dir "$HOME/bin"
+volvo --version
+volvo --help
+```
+
+Linux (glibc) and macOS on x64 and ARM64 are supported; Alpine/musl is not included.
+The installer requires Bash, curl, tar, ordinary Unix tools and `sha256sum` or
+`shasum`. It verifies `SHA256SUMS`, validates the archive and checks the executable
+before atomically switching the command to a private versioned bundle under
+`~/.local/bin/.volvo-bundles/`. Failed updates preserve your existing command and
+never modify saved authentication. Older bundles are retained for running
+processes; remove unused ones manually, never the active symlink target.
+
+**A published stable CLI release must exist before the default installer can
+succeed. No public release has been produced yet.** Prereleases require
+`--version`. Checksums detect corruption, not a compromised release server.
+Binaries are initially unsigned/not notarized; OS trust policies may require
+review or block execution. Do not disable system security globally.
+
+### Windows
+
+Download `volvo-v<VERSION>-win-x64.zip` or `volvo-v<VERSION>-win-arm64.zip` from
+[GitHub Releases](https://github.com/chrisahx/volvo-cli/releases), verify it against
+the release's `SHA256SUMS` (PowerShell:
+`Get-FileHash <archive> -Algorithm SHA256`), and extract it to a private,
+user-writable directory. Preserve LICENSE and notices alongside `volvo.exe`.
+Run `volvo.exe --help` and add that directory to PATH if desired. No .NET
+installation is required; the Bash installer is for Linux/macOS only.
+
+The CLI bundles its .NET runtime and SQLite but still needs normal OS libraries.
+Native components extract to .NET's per-user bundle extraction cache; if needed,
+set `DOTNET_BUNDLE_EXTRACT_BASE_DIR` to an absolute, private, non-shared directory.
+See [release instructions](docs/releases.md) for OS prerequisites and
+[authentication setup](docs/authentication.md) before running `volvo auth login`
+(or `volvo auth login --manual` on headless systems). Installation does not
+establish live Volvo API compatibility.
+
 ## Build and test
 
 ```sh
