@@ -272,10 +272,11 @@ public sealed class CallbackTests
         );
         // Schannel needs a persisted key; CreateSelfSigned produces an ephemeral key.
         // A PFX round trip gives Windows a usable key container, deleted on disposal.
+        // Keep the test key exportable for tests that write a password-protected PFX.
         return X509CertificateLoader.LoadPkcs12(
             generated.Export(X509ContentType.Pkcs12),
             null,
-            X509KeyStorageFlags.DefaultKeySet
+            X509KeyStorageFlags.DefaultKeySet | X509KeyStorageFlags.Exportable
         );
     }
 
